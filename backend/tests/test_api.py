@@ -12,6 +12,16 @@ from app.dependencies import get_current_user
 from app.main import app
 from app.models import User
 from app.routers.community import _cloudinary_signature
+from app.schemas import (
+    JoinRequestCreate,
+    LoginRequest,
+    ReviewCreate,
+    TravelPlanCreate,
+    TravelPlanUpdate,
+    TripPhotoCreate,
+    UserCreate,
+    UserUpdate,
+)
 
 
 def create_account(client: TestClient, label: str):
@@ -268,6 +278,124 @@ def test_search_pagination_is_bounded():
     with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
         assert client.get("/api/v1/users?limit=101").status_code == 422
         assert client.get("/api/v1/travel-plans?offset=-1").status_code == 422
+        assert client.get("/api/v1/users", params={"interest": "x" * 81}).status_code == 422
+        assert client.get(
+            "/api/v1/travel-plans",
+            params={"starts_after": "2027-05-20", "ends_before": "2027-05-10"},
+        ).status_code == 422
+
+
+def test_auth_and_profile_text_fields_are_trimmed_and_bounded():
+    user = UserCreate(
+        email="  traveler@example.com  ",
+        password="Travel-Buddy-123!",
+        full_name="  Avery Traveler  ",
+    )
+    assert user.email == "traveler@example.com"
+    assert user.full_name == "Avery Traveler"
+
+    with pytest.raises(ValidationError):
+        UserCreate(email="traveler@example.com", password="Travel-Buddy-123!", full_name="  ")
+    with pytest.raises(ValidationError):
+        UserCreate(email="not-an-email", password="Travel-Buddy-123!", full_name="Avery")
+    with pytest.raises(ValidationError):
+        UserCreate(
+            email="a" * 245 + "@example.com",
+            password="Travel-Buddy-123!",
+            full_name="Avery",
+        )
+    with pytest.raises(ValidationError):
+        UserCreate(email="traveler@example.com", password="short", full_name="Avery")
+    with pytest.raises(ValidationError):
+        UserCreate(email="traveler@example.com", password="p" * 129, full_name="Avery")
+    with pytest.raises(ValidationError):
+        UserCreate(email="traveler@example.com", password="Travel-Buddy-123!", full_name="A" * 121)
+    with pytest.raises(ValidationError):
+        LoginRequest(email="bad-email", password="some-password")
+    with pytest.raises(ValidationError):
+        LoginRequest(email="traveler@example.com", password="")
+    with pytest.raises(ValidationError):
+        LoginRequest(email="traveler@example.com", password="p" * 129)
+    with pytest.raises(ValidationError):
+        UserUpdate(full_name="   ")
+    with pytest.raises(ValidationError):
+        UserUpdate(full_name=None)
+    with pytest.raises(ValidationError):
+        UserUpdate(avatar_url="http://images.example.com/avatar.png")
+    with pytest.raises(ValidationError):
+        UserUpdate(interests=["x" * 81])
+    with pytest.raises(ValidationError):
+        UserUpdate(bio="x" * 2001)
+    with pytest.raises(ValidationError):
+        UserUpdate(current_location="x" * 161)
+    with pytest.raises(ValidationError):
+        UserUpdate(visited_countries=[f"Country {number}" for number in range(21)])
+    with pytest.raises(ValidationError):
+        UserUpdate(latitude=float("nan"))
+    assert UserUpdate(interests=["  food  ", " "]).interests == ["food"]
+
+
+def test_plan_review_join_and_photo_fields_are_validated():
+    start = date.today() + timedelta(days=10)
+    valid_plan = {
+        "destination": "  Kyoto  ",
+        "starts_on": start,
+        "ends_on": start + timedelta(days=3),
+        "interests": ["  food ", "culture"],
+    }
+    plan = TravelPlanCreate(**valid_plan)
+    assert plan.destination == "Kyoto"
+    assert plan.interests == ["food", "culture"]
+
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "destination": "  "})
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "interests": ["x" * 81]})
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(
+            **{**valid_plan, "interests": [f"Interest {number}" for number in range(21)]}
+        )
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "budget_min": 200, "budget_max": 100})
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "budget_min": -1})
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "budget_max": 2_147_483_648})
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "travel_type": "unknown"})
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "country": "x" * 101})
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "description": "x" * 2001})
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "itinerary": "x" * 10001})
+    with pytest.raises(ValidationError):
+        TravelPlanCreate(**{**valid_plan, "starts_on": date.today() - timedelta(days=1)})
+    with pytest.raises(ValidationError):
+        TravelPlanUpdate(**{**valid_plan, "starts_on": date.today() - timedelta(days=1)})
+    assert TravelPlanUpdate(
+        **{
+            **valid_plan,
+            "starts_on": date.today() - timedelta(days=10),
+            "status": "completed",
+        }
+    ).status == "completed"
+
+    with pytest.raises(ValidationError):
+        ReviewCreate(reviewee_id=1, plan_id=1, rating=6, comment="A valid length comment")
+    with pytest.raises(ValidationError):
+        ReviewCreate(reviewee_id=0, plan_id=1, rating=5, comment="A valid length comment")
+    with pytest.raises(ValidationError):
+        ReviewCreate(reviewee_id=1, plan_id=1, rating=5, comment="          ")
+    assert JoinRequestCreate(message="  hello host  ").message == "hello host"
+    assert JoinRequestCreate(message="   ").message == ""
+    with pytest.raises(ValidationError):
+        JoinRequestCreate(message="x" * 1001)
+    assert TripPhotoCreate(
+        image_url="https://res.cloudinary.com/demo/image/upload/photo.jpg"
+    ).image_url.startswith("https://")
+    with pytest.raises(ValidationError):
+        TripPhotoCreate(image_url="javascript:alert(1)")
 
 
 def test_unpaid_stripe_checkout_does_not_grant_entitlements(monkeypatch):
@@ -333,6 +461,10 @@ def test_plan_dates_are_validated():
 def test_profile_map_coordinates_are_validated_and_rounded():
     with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
         user = create_account(client, "map-traveler")
+        incomplete = client.patch("/api/v1/users/me", json={"latitude": 35.68})
+        assert incomplete.status_code == 422
+        null_name = client.patch("/api/v1/users/me", json={"full_name": None})
+        assert null_name.status_code == 422
         invalid = client.patch("/api/v1/users/me", json={"latitude": 95})
         assert invalid.status_code == 422
 

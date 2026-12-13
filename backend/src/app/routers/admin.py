@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -34,13 +36,11 @@ def users(_: User = Depends(require_admin), db: Session = Depends(get_db)):
 
 @router.patch("/users/{user_id}/role")
 def update_role(
-    user_id: int,
-    role: str,
+    user_id: int = Path(gt=0),
+    role: Literal["user", "admin"] = ...,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    if role not in ("user", "admin"):
-        raise HTTPException(status_code=422, detail="Role must be user or admin.")
     target = db.get(User, user_id)
     if not target:
         raise HTTPException(status_code=404, detail="User not found.")

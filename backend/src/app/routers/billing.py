@@ -1,6 +1,8 @@
+from typing import Literal
+
 import stripe
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -12,7 +14,7 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 
 
 class CheckoutRequest(BaseModel):
-    interval: str = Field(pattern="^(monthly|yearly)$")
+    interval: Literal["monthly", "yearly"]
 
 
 @router.post("/checkout")

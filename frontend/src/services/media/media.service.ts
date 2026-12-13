@@ -8,11 +8,26 @@ type CloudinaryConfig = {
   folder: string;
 };
 
-export async function uploadImage(file: File): Promise<string> {
-  if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
-    throw new Error("Choose an image smaller than 10 MB.");
-  }
+const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/avif",
+  "image/gif",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
 
+export function validateImageFile(file: File) {
+  if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+    throw new Error("Choose a JPEG, PNG, GIF, WebP, or AVIF image.");
+  }
+  if (file.size === 0 || file.size > MAX_IMAGE_SIZE_BYTES) {
+    throw new Error("The image must be 10 MB or smaller and cannot be empty.");
+  }
+}
+
+export async function uploadImage(file: File): Promise<string> {
+  validateImageFile(file);
   const config = await api<CloudinaryConfig>("/integrations/cloudinary/config");
   const form = new FormData();
   form.append("file", file);

@@ -43,10 +43,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) {
     let message = `Request failed (${response.status}).`;
     try {
-      const body = await response.json();
+      const body = await response.json() as { detail?: unknown };
       if (typeof body.detail === "string") message = body.detail;
       else if (Array.isArray(body.detail)) {
-        message = body.detail.map((item: { msg?: string }) => item.msg).filter(Boolean).join(" ");
+        message = formatValidationDetails(body.detail);
       }
     } catch {
       message = response.statusText || message;
@@ -56,4 +56,20 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+function formatValidationDetails(details: unknown[]) {
+  return details.map((item) => {
+    if (typeof item !== "object" || item === null || !("msg" in item) || typeof item.msg !== "string") {
+      return "";
+    }
+    const location = "loc" in item && Array.isArray(item.loc)
+      ? item.loc.filter((part): part is string | number => typeof part === "string" || typeof part === "number")
+        .filter((part) => typeof part !== "string" || !["body", "query", "path"].includes(part))
+        .map((part) => String(part).replace(/_/g, " "))
+        .join(" ")
+      : "";
+    const detail = item.msg.replace(/^Value error,\s*/, "");
+    return location ? `${location}: ${detail}` : detail;
+  }).filter(Boolean).join(" ");
 }

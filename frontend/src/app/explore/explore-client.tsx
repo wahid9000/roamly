@@ -56,6 +56,10 @@ export function ExploreClient({ initialDestination }: { initialDestination: stri
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (startsAfter && endsBefore && endsBefore < startsAfter) {
+      setError("Returning before date must be on or after leaving date.");
+      return;
+    }
     void search({ destination, interest, travelType, startsAfter, endsBefore });
   }
 
@@ -66,8 +70,8 @@ export function ExploreClient({ initialDestination }: { initialDestination: stri
         <h1 className="mt-3 text-4xl font-semibold tracking-[-.055em] text-[#1b3427] sm:text-5xl">Find your next travel buddy.</h1>
         <p className="mt-3 max-w-xl text-sm leading-6 text-[#718078]">Search people and plans by destination, timing, and the things you love doing.</p>
         <form onSubmit={submit} className="mt-8 grid gap-3 rounded-[22px] border border-white bg-white p-3 shadow-[0_12px_35px_-24px_rgba(27,65,46,.3)] sm:grid-cols-2 lg:grid-cols-3">
-          <FilterField label="Destination" name="destination" value={destination} onChange={setDestination} placeholder="Where do you want to go?" />
-          <FilterField label="Interests" name="interest" value={interest} onChange={setInterest} placeholder="Hiking, food, art..." />
+          <FilterField label="Destination" name="destination" value={destination} onChange={setDestination} placeholder="Where do you want to go?" maxLength={160} />
+          <FilterField label="Interests" name="interest" value={interest} onChange={setInterest} placeholder="Hiking, food, art..." maxLength={80} />
           <label className="block px-2 text-xs font-bold text-[#627168]">Travel style
             <select value={travelType} onChange={(event) => setTravelType(event.target.value)} className="mt-2 h-10 w-full border-0 bg-transparent text-sm font-medium text-[#2e4235] outline-none"><option value="">Any style</option><option value="solo">Solo</option><option value="friends">Friends</option><option value="family">Family</option></select>
           </label>
@@ -98,6 +102,6 @@ export function ExploreClient({ initialDestination }: { initialDestination: stri
   </main>;
 }
 
-function FilterField({ label, name, value, onChange, placeholder }: { label: string; name: string; value: string; onChange: (value: string) => void; placeholder: string }) {
-  return <label className="block px-2 text-xs font-bold text-[#627168]">{label}<input name={name} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="mt-2 h-10 w-full border-0 bg-transparent text-sm font-medium text-[#2e4235] outline-none placeholder:font-normal placeholder:text-[#9aa39d]" /></label>;
+function FilterField({ label, name, value, onChange, placeholder, maxLength }: { label: string; name: string; value: string; onChange: (value: string) => void; placeholder: string; maxLength: number }) {
+  return <label className="block px-2 text-xs font-bold text-[#627168]">{label}<input name={name} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} maxLength={maxLength} className="mt-2 h-10 w-full border-0 bg-transparent text-sm font-medium text-[#2e4235] outline-none placeholder:font-normal placeholder:text-[#9aa39d]" /></label>;
 }

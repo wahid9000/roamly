@@ -26,12 +26,6 @@ export function PhotoGallery({ planId }: { planId: number }) {
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
-      const message = "Choose an image smaller than 10 MB.";
-      setError(message);
-      toast(message, "error");
-      return;
-    }
     setUploading(true);
     setError("");
     try {
@@ -50,10 +44,10 @@ export function PhotoGallery({ planId }: { planId: number }) {
   }
 
   return <section className="rounded-[24px] border border-[#e8e9e2] bg-white p-5 sm:p-6">
-    <div className="flex items-center justify-between gap-4"><span><h2 className="text-lg font-bold text-[#2b4033]">Trip moments</h2><p className="mt-1 text-xs text-[#849087]">Share a little of the journey.</p></span>
+    <div className="flex items-center justify-between gap-4"><span><h2 className="text-lg font-bold text-[#2b4033]">Trip moments</h2><p className="mt-1 text-xs text-[#849087]">Share a little of the journey. JPEG, PNG, GIF, WebP, or AVIF up to 10 MB.</p></span>
       {user && <label className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#edf4ee] px-4 py-2.5 text-xs font-bold text-[#416b4f] hover:bg-[#e2eee4] ${uploading ? "pointer-events-none opacity-60" : ""}`}>
         {uploading ? <LoaderCircle size={15} className="animate-spin" /> : <ImagePlus size={15} />} {uploading ? "Uploading..." : "Add a photo"}
-        <input type="file" accept="image/*" className="sr-only" onChange={upload} disabled={uploading} />
+        <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="sr-only" onChange={upload} disabled={uploading} />
       </label>}
     </div>
     {error && <p role="alert" className="mt-4 rounded-lg bg-[#fff4f1] px-3 py-2 text-xs text-[#9b4235]">{error}</p>}

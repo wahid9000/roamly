@@ -19,13 +19,24 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setBusy(true);
     const data = new FormData(event.currentTarget);
+    const email = String(data.get("email")).trim();
+    const password = String(data.get("password"));
+    const fullName = String(data.get("full_name") ?? "").trim();
+    if (email.length > 254 || password.length < (isRegister ? 10 : 1) || password.length > 128) {
+      setError("Check your email and password, then try again.");
+      return;
+    }
+    if (isRegister && (fullName.length < 2 || fullName.length > 120)) {
+      setError("Your name must be between 2 and 120 characters.");
+      return;
+    }
+    setBusy(true);
     try {
       if (isRegister) {
-        await register(String(data.get("full_name")), String(data.get("email")), String(data.get("password")));
+        await register(fullName, email, password);
       } else {
-        await login(String(data.get("email")), String(data.get("password")));
+        await login(email, password);
       }
       toast(isRegister ? "Your Roamly account is ready." : "Welcome back!");
       router.push("/dashboard");
@@ -49,9 +60,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <p className="mt-3 leading-6 text-[#68746d]">{isRegister ? "Create an account and turn your next solo itinerary into a shared adventure." : "Pick up where your next great adventure begins."}</p>
 
           <form onSubmit={submit} className="mt-9 space-y-5">
-            {isRegister && <Field label="Full name" name="full_name" placeholder="How should we call you?" required minLength={2} autoComplete="name" />}
-            <Field label="Email address" name="email" placeholder="you@example.com" type="email" required autoComplete="email" />
-            <Field label="Password" name="password" placeholder={isRegister ? "At least 10 characters" : "Your password"} type="password" required minLength={isRegister ? 10 : 1} autoComplete={isRegister ? "new-password" : "current-password"} />
+            {isRegister && <Field label="Full name" name="full_name" placeholder="How should we call you?" required minLength={2} maxLength={120} autoComplete="name" />}
+            <Field label="Email address" name="email" placeholder="you@example.com" type="email" required maxLength={254} autoComplete="email" onBlur={(event) => { event.currentTarget.value = event.currentTarget.value.trim(); }} />
+            <Field label="Password" name="password" placeholder={isRegister ? "At least 10 characters" : "Your password"} type="password" required minLength={isRegister ? 10 : 1} maxLength={128} autoComplete={isRegister ? "new-password" : "current-password"} />
             {error && <p role="alert" className="rounded-xl border border-[#f1d0c8] bg-[#fff4f1] px-4 py-3 text-sm text-[#9b4235]">{error}</p>}
             <button disabled={busy} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#17684d] text-sm font-bold text-white transition hover:bg-[#12553d] disabled:cursor-not-allowed disabled:opacity-65">
               {busy ? <><LoaderCircle size={17} className="animate-spin" /> Please wait...</> : <>{isRegister ? "Create free account" : "Log in"} <ArrowRight size={17} /></>}

@@ -29,8 +29,8 @@ def plan_query(db: Session, plan_id: int) -> TravelPlan | None:
 
 @router.get("")
 def list_plans(
-    destination: str | None = None,
-    interest: str | None = None,
+    destination: str | None = Query(default=None, max_length=160),
+    interest: str | None = Query(default=None, max_length=80),
     travel_type: str | None = Query(default=None, pattern="^(solo|family|friends)$"),
     starts_after: date | None = None,
     ends_before: date | None = None,
@@ -38,6 +38,13 @@ def list_plans(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
+    destination = destination.strip() if destination and destination.strip() else None
+    interest = interest.strip() if interest and interest.strip() else None
+    if starts_after and ends_before and ends_before < starts_after:
+        raise HTTPException(
+            status_code=422,
+            detail="Returning before date must be on or after leaving date.",
+        )
     query = (
         select(TravelPlan)
         .options(selectinload(TravelPlan.owner))

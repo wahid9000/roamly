@@ -47,7 +47,7 @@ def mark_notification_read(
 
 @router.get("/trip-photos", response_model=list[TripPhotoPublic])
 def list_trip_photos(
-    plan_id: int | None = Query(default=None),
+    plan_id: int | None = Query(default=None, gt=0),
     db: Session = Depends(get_db),
 ):
     query = select(TripPhoto).order_by(TripPhoto.created_at.desc())

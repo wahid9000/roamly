@@ -13,13 +13,16 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.get("")
 def list_users(
-    q: str | None = None,
-    interest: str | None = None,
-    location: str | None = None,
+    q: str | None = Query(default=None, max_length=120),
+    interest: str | None = Query(default=None, max_length=80),
+    location: str | None = Query(default=None, max_length=160),
     limit: int = Query(default=24, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
+    q = q.strip() if q and q.strip() else None
+    interest = interest.strip() if interest and interest.strip() else None
+    location = location.strip() if location and location.strip() else None
     query = select(User).options(selectinload(User.reviews_received)).where(User.role == "user")
     if q:
         query = query.where(
@@ -52,6 +55,13 @@ def update_me(
     db: Session = Depends(get_db),
 ):
     fields = payload.model_dump(exclude_unset=True)
+    latitude = fields.get("latitude", user.latitude)
+    longitude = fields.get("longitude", user.longitude)
+    if (latitude is None) != (longitude is None):
+        raise HTTPException(
+            status_code=422,
+            detail="Latitude and longitude must be provided together or both cleared.",
+        )
     for key in ("interests", "visited_countries"):
         if key in fields:
             fields[key] = ",".join(value.strip() for value in fields[key] if value.strip())
