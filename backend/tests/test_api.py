@@ -1,8 +1,11 @@
 from datetime import date, timedelta
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
+from app.config import Settings
 from app.database import SessionLocal
 from app.main import app
 from app.models import User
@@ -35,8 +38,87 @@ def create_plan(client: TestClient, destination: str = "Kyoto"):
     return client.post("/api/v1/travel-plans", json=payload)
 
 
-def test_registration_and_plan_access():
+def test_production_settings_require_https_origins_and_secure_cookies():
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            secret_key="a-unique-production-secret-for-testing",
+            cookie_secure=True,
+            auto_create_tables=False,
+            frontend_origin="http://app.example.com",
+            stripe_success_url="https://app.example.com/dashboard",
+            stripe_cancel_url="https://app.example.com/pricing",
+        )
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            secret_key="a-unique-production-secret-for-testing",
+            cookie_secure=False,
+            auto_create_tables=False,
+            frontend_origin="https://app.example.com",
+            stripe_success_url="https://app.example.com/dashboard",
+            stripe_cancel_url="https://app.example.com/pricing",
+        )
+
+
+def test_mutations_require_the_configured_browser_origin():
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
+        create_account(client, "csrf-check")
+        denied = client.patch(
+            "/api/v1/users/me",
+            json={"bio": "Not accepted from another origin."},
+            headers={"Origin": "https://attacker.example"},
+        )
+        assert denied.status_code == 403
+        allowed = client.patch(
+            "/api/v1/users/me",
+            json={"bio": "Accepted from the configured app."},
+        )
+        assert allowed.status_code == 200
+
+
+def test_browser_mutations_without_an_origin_are_rejected():
     with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": f"missing-origin-{id(client)}@example.com",
+                "password": "Travel-Buddy-123!",
+                "full_name": "Missing Origin",
+            },
+        )
+    assert response.status_code == 403
+
+
+def test_session_cookie_honors_secure_setting(monkeypatch):
+    monkeypatch.setattr(
+        "app.routers.auth.get_settings",
+        lambda: SimpleNamespace(cookie_secure=True, access_token_expire_minutes=60),
+    )
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": f"secure-cookie-{id(client)}@example.com",
+                "password": "Travel-Buddy-123!",
+                "full_name": "Secure Cookie",
+            },
+        )
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie
+    assert "secure" in cookie
+    assert "samesite=lax" in cookie
+
+
+def test_production_responses_include_hsts(monkeypatch):
+    monkeypatch.setattr("app.main.settings.environment", "production")
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
+        response = client.get("/health")
+    assert response.headers["strict-transport-security"] == "max-age=31536000"
+
+
+def test_registration_and_plan_access():
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
         suffix = str(date.today().toordinal()) + str(id(client))
         registered = client.post(
             "/api/v1/auth/register",
@@ -67,13 +149,13 @@ def test_registration_and_plan_access():
 
 
 def test_search_pagination_is_bounded():
-    with TestClient(app) as client:
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
         assert client.get("/api/v1/users?limit=101").status_code == 422
         assert client.get("/api/v1/travel-plans?offset=-1").status_code == 422
 
 
 def test_unpaid_stripe_checkout_does_not_grant_entitlements(monkeypatch):
-    with TestClient(app) as client:
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
         user = create_account(client, "stripe-unpaid")
         event = {
             "type": "checkout.session.completed",
@@ -111,7 +193,7 @@ def test_unpaid_stripe_checkout_does_not_grant_entitlements(monkeypatch):
 
 
 def test_plan_dates_are_validated():
-    with TestClient(app) as client:
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
         result = client.post(
             "/api/v1/auth/register",
             json={
@@ -133,7 +215,7 @@ def test_plan_dates_are_validated():
 
 
 def test_profile_map_coordinates_are_validated_and_rounded():
-    with TestClient(app) as client:
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
         user = create_account(client, "map-traveler")
         invalid = client.patch("/api/v1/users/me", json={"latitude": 95})
         assert invalid.status_code == 422
@@ -149,7 +231,7 @@ def test_profile_map_coordinates_are_validated_and_rounded():
 
 
 def test_admin_can_read_audit_activity():
-    with TestClient(app) as client:
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
         user = create_account(client, "activity-admin")
         with SessionLocal() as db:
             account = db.get(User, user["id"])
@@ -162,7 +244,7 @@ def test_admin_can_read_audit_activity():
 
 
 def test_users_cannot_edit_other_travelers_plans_or_access_admin():
-    with TestClient(app) as client:
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
         create_account(client, "host")
         created = create_plan(client)
         assert created.status_code == 201
@@ -185,7 +267,8 @@ def test_users_cannot_edit_other_travelers_plans_or_access_admin():
 
 
 def test_review_requires_completed_trip_and_can_be_added_by_accepted_guest():
-    with TestClient(app) as host, TestClient(app) as guest:
+    headers = {"Origin": "http://localhost:3000"}
+    with TestClient(app, headers=headers) as host, TestClient(app, headers=headers) as guest:
         host_user = create_account(host, "review-host")
         plan = create_plan(host)
         assert plan.status_code == 201

@@ -1,4 +1,5 @@
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,6 +29,15 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_deployment_settings(self):
+        frontend = urlsplit(self.frontend_origin)
+        if (
+            frontend.scheme not in ("http", "https")
+            or not frontend.netloc
+            or frontend.path
+            or frontend.query
+            or frontend.fragment
+        ):
+            raise ValueError("FRONTEND_ORIGIN must be an origin without a path or query.")
         if self.environment.lower() == "production":
             if self.secret_key == "local-development-secret-change-before-deployment":
                 raise ValueError("SECRET_KEY must be configured for production.")
@@ -37,6 +47,14 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "AUTO_CREATE_TABLES must be false in production; run Alembic migrations."
                 )
+            urls = {
+                "FRONTEND_ORIGIN": self.frontend_origin,
+                "STRIPE_SUCCESS_URL": self.stripe_success_url,
+                "STRIPE_CANCEL_URL": self.stripe_cancel_url,
+            }
+            for name, value in urls.items():
+                if urlsplit(value).scheme != "https" or not urlsplit(value).netloc:
+                    raise ValueError(f"{name} must use HTTPS in production.")
         return self
 
 

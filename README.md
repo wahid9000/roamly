@@ -59,7 +59,9 @@ Do not commit `.env` files or share secrets in chat. The `.env.example` files co
 
 ## Deploy
 
-Deploy `frontend` as the Vercel project root and set `NEXT_PUBLIC_API_URL` to the deployed API's `/api/v1` URL. Deploy the FastAPI service separately to an ASGI-capable host, configure PostgreSQL and the backend environment variables, set `FRONTEND_ORIGIN` to the deployed site, use a unique `SECRET_KEY`, set `COOKIE_SECURE=true` and `AUTO_CREATE_TABLES=false`, then run `alembic upgrade head`. Add the production frontend origin to CORS before launch.
+Deploy `frontend` as the Vercel project root and set `NEXT_PUBLIC_API_URL` to the deployed API's HTTPS `/api/v1` URL. Deploy the FastAPI service behind a host or reverse proxy that terminates TLS and redirects HTTP to HTTPS. Configure PostgreSQL and backend environment variables with the exact HTTPS frontend origin, HTTPS Stripe return URLs, a unique `SECRET_KEY`, `ENVIRONMENT=production`, `COOKIE_SECURE=true`, and `AUTO_CREATE_TABLES=false`, then run `alembic upgrade head`. The API refuses production settings with HTTP public URLs, sends an HSTS header, and allows credentialed CORS only from the configured frontend origin. Keep the frontend and API on the same site (for example, `app.example.com` and `api.example.com`) so `SameSite=Lax` session cookies work. Unsafe browser requests must include the configured `Origin` (or a matching `Referer`); the signed Stripe webhook is exempt from this browser CSRF check.
+
+The app cannot provision TLS certificates or force HTTPS at the hosting edge: enable HTTPS and HTTP-to-HTTPS redirects in the frontend/API hosting provider, and trust forwarded proxy headers only from that provider's known proxy addresses.
 
 ## Quality checks
 

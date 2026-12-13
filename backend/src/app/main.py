@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import RequestResponseEndpoint
 
 from app.config import get_settings
 from app.database import Base, engine
@@ -34,6 +37,34 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Stripe-Signature"],
 )
+
+
+@app.middleware("http")
+async def enforce_csrf_origin(
+    request: Request,
+    call_next: RequestResponseEndpoint,
+) -> Response:
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.url.path != (
+        "/api/v1/billing/webhook"
+    ):
+        origin = request.headers.get("origin")
+        if origin is None:
+            referer = request.headers.get("referer")
+            if referer:
+                parsed_referer = urlsplit(referer)
+                if parsed_referer.scheme and parsed_referer.netloc:
+                    origin = f"{parsed_referer.scheme}://{parsed_referer.netloc}"
+        if origin is None or origin.rstrip("/") != settings.frontend_origin.rstrip("/"):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Request origin is not allowed."},
+            )
+
+    response = await call_next(request)
+    if settings.environment.lower() == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return response
+
 
 for router in (
     auth.router,

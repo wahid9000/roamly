@@ -11,9 +11,21 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let baseUrl: string;
+  try {
+    const url = new URL(API_URL);
+    if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
+      throw new ApiError("NEXT_PUBLIC_API_URL must use HTTPS in production.", 0);
+    }
+    baseUrl = API_URL;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError("NEXT_PUBLIC_API_URL must be a valid absolute URL.", 0);
+  }
+
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, {
+    response = await fetch(`${baseUrl}${path}`, {
       ...init,
       credentials: "include",
       headers: {
