@@ -1,0 +1,93 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-ui);
+  --font-heading: var(--font-ui);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+:root {
+  --background: #faf9f6;
+  --foreground: #18251f;
+  --card: #ffffff;
+  --card-foreground: #18251f;
+  --primary: #17684d;
+  --primary-foreground: #ffffff;
+  --muted: #f0efe9;
+  --muted-foreground: #66736b;
+  --border: #e7e8e1;
+  --ring: #66a88b;
+  --radius: 0.9rem;
+  --font-ui: Arial, Helvetica, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-ui);
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hero-photo {
+  background-image:
+    linear-gradient(90deg, rgba(14, 33, 27, 0.84) 0%, rgba(14, 33, 27, 0.5) 48%, rgba(14, 33, 27, 0.08) 100%),
+    url("https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=2200&q=85");
+  background-position: center;
+  background-size: cover;
+}
+
+.destination-kyoto {
+  background-image: linear-gradient(180deg, transparent 30%, rgba(12, 24, 21, .74)), url("https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=900&q=82");
+}
+
+.destination-lisbon {
+  background-image: linear-gradient(180deg, transparent 30%, rgba(12, 24, 21, .74)), url("https://images.unsplash.com/photo-1555881400-74d7acaacd8b?auto=format&fit=crop&w=900&q=82");
+}
+
+.destination-bali {
+  background-image: linear-gradient(180deg, transparent 30%, rgba(12, 24, 21, .74)), url("https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=900&q=82");
+}
+
+.destination-patagonia {
+  background-image: linear-gradient(180deg, transparent 30%, rgba(12, 24, 21, .74)), url("https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=82");
+}
+
+.map-grid {
+  background-color: #e6eee6;
+  background-image: linear-gradient(30deg, transparent 48%, #cbd9ce 49%, #cbd9ce 51%, transparent 52%), linear-gradient(150deg, transparent 48%, #cbd9ce 49%, #cbd9ce 51%, transparent 52%);
+  background-size: 80px 80px;
+}
+
+::selection {
+  background: #c8e4d5;
+  color: #173c2e;
+}
