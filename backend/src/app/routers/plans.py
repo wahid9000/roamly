@@ -12,6 +12,7 @@ from app.schemas import (
     JoinRequestCreate,
     JoinRequestPublic,
     JoinRequestStatusUpdate,
+    JoinRequestWithPlanPublic,
     TravelPlanCreate,
     TravelPlanUpdate,
 )
@@ -97,6 +98,29 @@ def my_plans(user: User = Depends(get_current_user), db: Session = Depends(get_d
         .order_by(TravelPlan.starts_on.desc())
     ).all()
     return [plan_public(plan) for plan in plans]
+
+
+@router.get("/me/join-requests", response_model=list[JoinRequestWithPlanPublic])
+def my_join_requests(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    requests = db.scalars(
+        select(JoinRequest)
+        .options(selectinload(JoinRequest.plan).selectinload(TravelPlan.owner))
+        .where(JoinRequest.requester_id == user.id)
+        .order_by(JoinRequest.created_at.desc())
+        .limit(100)
+    ).all()
+    return [
+        {
+            "id": request.id,
+            "plan_id": request.plan_id,
+            "requester_id": request.requester_id,
+            "message": request.message,
+            "status": request.status,
+            "created_at": request.created_at,
+            "plan": plan_public(request.plan),
+        }
+        for request in requests
+    ]
 
 
 @router.get("/{plan_id}")

@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { PlanForm } from "@/components/plan-form";
-import { api } from "@/lib/api";
+import { getTravelPlan } from "@/services/travel-plans/travel-plans.service";
 import type { TravelPlan } from "@/lib/types";
 
 export function EditTravelPlanClient({ id }: { id: string }) {
   const [plan, setPlan] = useState<TravelPlan | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    api<TravelPlan>(`/travel-plans/${id}`).then(setPlan).catch((reason) => setError(reason.message));
+    getTravelPlan(id).then(setPlan).catch((reason) => setError(reason.message));
   }, [id]);
   return <main className="mx-auto min-h-[65vh] max-w-[900px] px-5 py-12 sm:px-8 sm:py-16">
     <Link href={`/travel-plans/${id}`} className="inline-flex items-center gap-2 text-sm font-semibold text-[#728078]"><ArrowLeft size={15} /> Back to trip</Link>

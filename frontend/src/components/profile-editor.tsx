@@ -1,13 +1,17 @@
 "use client";
 
 import { ChangeEvent, FormEvent, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { ApiError, api } from "@/lib/api";
-import { uploadImage } from "@/lib/cloudinary";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
+import { useToast } from "@/components/toast-provider";
+import { uploadImage } from "@/services/media/media.service";
+import { updateMyProfile } from "@/services/users/users.service";
 
 export function ProfileEditor() {
   const { user, refresh } = useAuth();
+  const toast = useToast();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -22,8 +26,11 @@ export function ProfileEditor() {
     setError("");
     try {
       setAvatarUrl(await uploadImage(file));
+      toast("Profile photo uploaded.");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The profile photo could not be uploaded.");
+      const message = reason instanceof Error ? reason.message : "The profile photo could not be uploaded.";
+      setError(message);
+      toast(message, "error");
     } finally {
       setAvatarUploading(false);
       event.target.value = "";
@@ -36,23 +43,23 @@ export function ProfileEditor() {
     setError("");
     const data = new FormData(event.currentTarget);
     try {
-      await api("/users/me", {
-        method: "PATCH",
-        body: JSON.stringify({
-          full_name: data.get("full_name"),
-          avatar_url: avatarUrl || null,
-          bio: data.get("bio"),
-          interests: String(data.get("interests")).split(",").map((item) => item.trim()).filter(Boolean),
-          visited_countries: String(data.get("visited_countries")).split(",").map((item) => item.trim()).filter(Boolean),
-          current_location: data.get("current_location"),
-          latitude: data.get("latitude") ? Number(data.get("latitude")) : null,
-          longitude: data.get("longitude") ? Number(data.get("longitude")) : null,
-        }),
+      await updateMyProfile({
+        full_name: String(data.get("full_name")),
+        avatar_url: avatarUrl || null,
+        bio: String(data.get("bio")),
+        interests: String(data.get("interests")).split(",").map((item) => item.trim()).filter(Boolean),
+        visited_countries: String(data.get("visited_countries")).split(",").map((item) => item.trim()).filter(Boolean),
+        current_location: String(data.get("current_location")),
+        latitude: data.get("latitude") ? Number(data.get("latitude")) : null,
+        longitude: data.get("longitude") ? Number(data.get("longitude")) : null,
       });
       await refresh();
+      toast("Profile saved.");
       router.refresh();
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : "Your profile could not be saved.");
+      const message = reason instanceof ApiError ? reason.message : "Your profile could not be saved.";
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
@@ -71,13 +78,13 @@ export function ProfileEditor() {
       <input name="avatar_url" type="url" value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="Upload a photo or paste a secure image URL" className="mt-2 h-12 w-full rounded-xl border border-[#e0e5df] bg-white px-4 text-sm font-normal outline-none focus:border-[#61a385] focus:ring-4 focus:ring-[#17684d]/10" />
     </label>
     <label className={`inline-flex cursor-pointer items-center rounded-full border border-[#dfe5df] px-4 py-2.5 text-xs font-bold text-[#4d6253] hover:bg-[#f7faf6] ${avatarUploading ? "pointer-events-none opacity-60" : ""}`}>
-      {avatarUploading ? "Uploading profile photo..." : "Upload profile photo"}
+      {avatarUploading && <LoaderCircle size={14} className="mr-2 animate-spin" />}{avatarUploading ? "Uploading profile photo..." : "Upload profile photo"}
       <input type="file" accept="image/*" className="sr-only" onChange={uploadAvatar} disabled={avatarUploading} />
     </label>
     <ProfileField label="About you" name="bio" multiline rows={4} defaultValue={user.bio} placeholder="Tell travelers what kind of adventures you love." />
     <ProfileField label="Travel interests" name="interests" placeholder="Hiking, food, photography" defaultValue={user.interests.join(", ")} />
     <ProfileField label="Countries you've visited" name="visited_countries" placeholder="Japan, Portugal, Peru" defaultValue={user.visited_countries.join(", ")} />
-    <button disabled={busy} className="h-11 rounded-full bg-[#17684d] px-6 text-sm font-bold text-white hover:bg-[#12553d] disabled:opacity-60">{busy ? "Saving..." : "Save profile"}</button>
+    <button disabled={busy} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#17684d] px-6 text-sm font-bold text-white hover:bg-[#12553d] disabled:opacity-60">{busy && <LoaderCircle size={15} className="animate-spin" />}{busy ? "Saving..." : "Save profile"}</button>
   </form>;
 }
 

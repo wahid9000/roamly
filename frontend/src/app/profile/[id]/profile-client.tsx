@@ -8,7 +8,9 @@ import { Avatar } from "@/components/site-shell";
 import { PlanCard } from "@/components/cards";
 import { ProfileEditor } from "@/components/profile-editor";
 import { ReviewList } from "@/components/review-list";
-import { api } from "@/lib/api";
+import { getTraveler } from "@/services/users/users.service";
+import { getTravelPlansForUser } from "@/services/travel-plans/travel-plans.service";
+import { getReviewsForUser } from "@/services/reviews/reviews.service";
 import type { Review, TravelPlan, Traveler } from "@/lib/types";
 
 export function ProfileClient({ id }: { id: string }) {
@@ -25,9 +27,9 @@ export function ProfileClient({ id }: { id: string }) {
   useEffect(() => {
     if (!targetId) return;
     Promise.all([
-      api<Traveler>(`/users/${targetId}`),
-      api<TravelPlan[]>(`/users/${targetId}/travel-plans`),
-      api<Review[]>(`/users/${targetId}/reviews`),
+      getTraveler(targetId),
+      getTravelPlansForUser(targetId),
+      getReviewsForUser(targetId),
     ]).then(([profile, profilePlans, profileReviews]) => { setTraveler(profile); setPlans(profilePlans); setReviews(profileReviews); })
       .catch((reason) => setError(reason.message))
       .finally(() => setLoading(false));

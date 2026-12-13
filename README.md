@@ -14,7 +14,7 @@ Roamly helps travelers discover people heading to similar destinations, share it
 
 Requirements: Node.js 20+, Python 3.12+, and PostgreSQL for a production-like database.
 
-1. Copy `backend/.env.example` to `backend/.env`; set a strong `SECRET_KEY` and a PostgreSQL `DATABASE_URL`. For a quick local start, leave `DATABASE_URL` unset to use SQLite.
+1. Copy `backend/.env.example` to `backend/.env`; set a strong `SECRET_KEY`. The example uses SQLite for local development.
 2. Copy `frontend/.env.example` to `frontend/.env.local`.
 3. Start the API from the `backend` directory:
 
@@ -34,6 +34,14 @@ Requirements: Node.js 20+, Python 3.12+, and PostgreSQL for a production-like da
 5. Open `http://localhost:3000`. Interactive API documentation is available at `http://localhost:8000/api/v1/docs`.
 
 The local API creates tables automatically by default. Alembic migrations should be used for deployment; set `AUTO_CREATE_TABLES=false`.
+
+## Neon PostgreSQL
+
+The API uses SQLite only for local development. For production, create a Neon database through the Vercel Marketplace integration or Neon Console. Use Neon's pooled `DATABASE_URL` (the hostname includes `-pooler`) for the running API and its direct `DATABASE_URL_UNPOOLED` for Alembic migrations. The backend normalizes Neon's standard `postgresql://` URLs to the installed psycopg 3 driver and requires TLS for production database connections.
+
+Vercel's Neon integration adds these values to the Vercel project where you install it. This project deploys the Next.js frontend separately from FastAPI, so the frontend's Vercel environment does not automatically configure the backend. Install the integration on the FastAPI Vercel project and enable its Production environment; never put database URLs in `NEXT_PUBLIC_*` variables or browser code.
+
+The backend's `pyproject.toml` configures Vercel's FastAPI entrypoint. Set the Vercel project root to `backend` and configure production `ENVIRONMENT`, `SECRET_KEY`, `FRONTEND_ORIGIN`, `COOKIE_SECURE=true`, `AUTO_CREATE_TABLES=false`, and HTTPS Stripe return URLs. The Neon integration supplies pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED`. Run `alembic upgrade head` from a trusted environment configured with the production variables before serving traffic; Vercel CLI redacts sensitive values when pulling them, so do not use its placeholder values for migrations.
 
 ## Admin access
 
@@ -59,7 +67,7 @@ Do not commit `.env` files or share secrets in chat. The `.env.example` files co
 
 ## Deploy
 
-Deploy `frontend` as the Vercel project root and set `NEXT_PUBLIC_API_URL` to the deployed API's HTTPS `/api/v1` URL. Deploy the FastAPI service behind a host or reverse proxy that terminates TLS and redirects HTTP to HTTPS. Configure PostgreSQL and backend environment variables with the exact HTTPS frontend origin, HTTPS Stripe return URLs, a unique `SECRET_KEY`, `ENVIRONMENT=production`, `COOKIE_SECURE=true`, and `AUTO_CREATE_TABLES=false`, then run `alembic upgrade head`. The API refuses production settings with HTTP public URLs, sends an HSTS header, and allows credentialed CORS only from the configured frontend origin. Keep the frontend and API on the same site (for example, `app.example.com` and `api.example.com`) so `SameSite=Lax` session cookies work. Unsafe browser requests must include the configured `Origin` (or a matching `Referer`); the signed Stripe webhook is exempt from this browser CSRF check.
+Deploy `frontend` as a separate Vercel project with `NEXT_PUBLIC_API_URL=/api/v1` and server-side `API_PROXY_ORIGIN` set to the API's HTTPS origin. The Next.js rewrite proxies browser API calls through the frontend origin, keeping `SameSite=Lax` session cookies first-party even when using Vercel's default domains. Deploy the FastAPI service as a Vercel Python Function from the `backend` project root. The API refuses production settings with HTTP public URLs, sends an HSTS header, and allows credentialed CORS only from the configured frontend origin. Unsafe browser requests must include the configured `Origin` (or a matching `Referer`); the signed Stripe webhook is exempt from this browser CSRF check.
 
 The app cannot provision TLS certificates or force HTTPS at the hosting edge: enable HTTPS and HTTP-to-HTTPS redirects in the frontend/API hosting provider, and trust forwarded proxy headers only from that provider's known proxy addresses.
 

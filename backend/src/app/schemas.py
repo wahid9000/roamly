@@ -137,6 +137,10 @@ class JoinRequestPublic(BaseModel):
     created_at: datetime
 
 
+class JoinRequestWithPlanPublic(JoinRequestPublic):
+    plan: TravelPlanPublic
+
+
 class NotificationPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { TravelerCard } from "@/components/cards";
 import { useAuth } from "@/components/auth-provider";
-import { api } from "@/lib/api";
+import { listTravelers } from "@/services/users/users.service";
 import type { Traveler } from "@/lib/types";
 
 export function HomeRecommendations() {
@@ -16,7 +16,7 @@ export function HomeRecommendations() {
 
   useEffect(() => {
     let active = true;
-    api<Traveler[]>(user?.current_location ? `/users?location=${encodeURIComponent(user.current_location)}&limit=3` : "/users?limit=3")
+    listTravelers({ location: user?.current_location, limit: 3 })
       .then((results) => { if (active) setTravelers(results); })
       .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Travelers could not be loaded."); })
       .finally(() => { if (active) setLoading(false); });

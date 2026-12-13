@@ -6,9 +6,11 @@ import { ArrowLeft, ArrowRight, Compass, LoaderCircle } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
+import { useToast } from "@/components/toast-provider";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const { login, register } = useAuth();
+  const toast = useToast();
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,9 +27,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       } else {
         await login(String(data.get("email")), String(data.get("password")));
       }
+      toast(isRegister ? "Your Roamly account is ready." : "Welcome back!");
       router.push("/dashboard");
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : "Something went wrong. Please try again.");
+      const message = reason instanceof ApiError ? reason.message : "Something went wrong. Please try again.";
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }

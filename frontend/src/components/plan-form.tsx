@@ -2,11 +2,19 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ApiError, api } from "@/lib/api";
+import { LoaderCircle } from "lucide-react";
+import { ApiError } from "@/lib/api";
+import { useToast } from "@/components/toast-provider";
 import type { TravelPlan } from "@/lib/types";
+import {
+  createTravelPlan,
+  updateTravelPlan,
+  type TravelPlanInput,
+} from "@/services/travel-plans/travel-plans.service";
 
 export function PlanForm({ existing }: { existing?: TravelPlan }) {
   const router = useRouter();
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -16,26 +24,43 @@ export function PlanForm({ existing }: { existing?: TravelPlan }) {
     setError("");
     const data = new FormData(event.currentTarget);
     const interests = String(data.get("interests") ?? "").split(",").map((item) => item.trim()).filter(Boolean);
-    const payload = {
+    const travelType = data.get("travel_type");
+    const planStatus = data.get("status");
+    if (
+      (travelType !== "solo" && travelType !== "friends" && travelType !== "family")
+      || (existing && planStatus !== "upcoming" && planStatus !== "completed" && planStatus !== "cancelled")
+    ) {
+      setError("Choose a valid travel type and plan status.");
+      setBusy(false);
+      return;
+    }
+    const status: TravelPlanInput["status"] = existing
+      && (planStatus === "upcoming" || planStatus === "completed" || planStatus === "cancelled")
+      ? planStatus
+      : undefined;
+    const payload: TravelPlanInput = {
       destination: String(data.get("destination")),
       country: String(data.get("country")),
       starts_on: String(data.get("starts_on")),
       ends_on: String(data.get("ends_on")),
       budget_min: data.get("budget_min") ? Number(data.get("budget_min")) : null,
       budget_max: data.get("budget_max") ? Number(data.get("budget_max")) : null,
-      travel_type: String(data.get("travel_type")),
+      travel_type: travelType,
       description: String(data.get("description")),
       itinerary: String(data.get("itinerary")),
       interests,
-      ...(existing ? { status: String(data.get("status")) } : {}),
+      ...(status ? { status } : {}),
     };
     try {
       const saved = existing
-        ? await api<TravelPlan>(`/travel-plans/${existing.id}`, { method: "PATCH", body: JSON.stringify(payload) })
-        : await api<TravelPlan>("/travel-plans", { method: "POST", body: JSON.stringify(payload) });
+        ? await updateTravelPlan(existing.id, payload)
+        : await createTravelPlan(payload);
+      toast(existing ? "Travel plan updated." : "Travel plan published.");
       router.push(`/travel-plans/${saved.id}`);
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : "Your travel plan could not be saved.");
+      const message = reason instanceof ApiError ? reason.message : "Your travel plan could not be saved.";
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
@@ -67,7 +92,7 @@ export function PlanForm({ existing }: { existing?: TravelPlan }) {
       <TextField name="itinerary" label="Your rough itinerary" placeholder={"Day 1 — explore the old town...\nDay 2 — day trip and local food..."} defaultValue={existing?.itinerary} multiline rows={5} />
       <div className="flex flex-col-reverse gap-3 border-t border-[#edf0e9] pt-5 sm:flex-row sm:justify-end">
         <button type="button" onClick={() => router.back()} className="h-11 rounded-full border border-[#dfe5df] px-6 text-sm font-bold text-[#5b6b60] hover:bg-[#f5f7f3]">Cancel</button>
-        <button disabled={busy} className="h-11 rounded-full bg-[#17684d] px-6 text-sm font-bold text-white transition hover:bg-[#12553d] disabled:opacity-60">{busy ? "Saving..." : existing ? "Save changes" : "Publish travel plan"}</button>
+        <button disabled={busy} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#17684d] px-6 text-sm font-bold text-white transition hover:bg-[#12553d] disabled:opacity-60">{busy && <LoaderCircle size={15} className="animate-spin" />}{busy ? "Saving..." : existing ? "Save changes" : "Publish travel plan"}</button>
       </div>
     </form>
   );

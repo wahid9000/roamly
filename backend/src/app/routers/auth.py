@@ -66,7 +66,6 @@ def logout(response: Response):
         secure=get_settings().cookie_secure,
         samesite="lax",
     )
-    return response
 
 
 @router.get("/me")

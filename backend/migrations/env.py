@@ -4,10 +4,15 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 import app.models
-from app.config import get_settings
+from app.config import get_settings, sqlalchemy_database_url
 
 config = context.config
-config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
+settings = get_settings()
+migration_url = settings.database_url_unpooled or settings.database_url
+config.set_main_option(
+    "sqlalchemy.url",
+    sqlalchemy_database_url(migration_url).replace("%", "%%"),
+)
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 

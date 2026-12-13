@@ -1,3 +1,4 @@
+import logging
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -5,10 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.config import Settings, sqlalchemy_database_url
 from app.database import SessionLocal
+from app.dependencies import get_current_user
 from app.main import app
 from app.models import User
+from app.routers.community import _cloudinary_signature
 
 
 def create_account(client: TestClient, label: str):
@@ -38,6 +41,27 @@ def create_plan(client: TestClient, destination: str = "Kyoto"):
     return client.post("/api/v1/travel-plans", json=payload)
 
 
+def test_neon_postgres_urls_use_psycopg_driver():
+    assert (
+        sqlalchemy_database_url(
+            "postgresql://user:pass@ep-example-pooler.region.aws.neon.tech/app?sslmode=require"
+        )
+        == "postgresql+psycopg://user:pass@ep-example-pooler.region.aws.neon.tech/app?sslmode=require"
+    )
+    assert (
+        sqlalchemy_database_url("postgres://user:pass@db.example/app")
+        == "postgresql+psycopg://user:pass@db.example/app"
+    )
+    configured = "postgresql+psycopg://user:pass@db.example/app"
+    assert sqlalchemy_database_url(configured) == configured
+
+
+def test_cloudinary_signature_matches_documented_sha1_example():
+    assert _cloudinary_signature({"timestamp": "1315060510"}, "abcd") == (
+        "a21ad0f63beb4de2e5575204b79ab90bffb02c10"
+    )
+
+
 def test_production_settings_require_https_origins_and_secure_cookies():
     with pytest.raises(ValidationError):
         Settings(
@@ -53,12 +77,42 @@ def test_production_settings_require_https_origins_and_secure_cookies():
         Settings(
             environment="production",
             secret_key="a-unique-production-secret-for-testing",
+            cookie_secure=True,
+            auto_create_tables=False,
+            database_url="sqlite:///./travel_buddy.db",
+            frontend_origin="https://app.example.com",
+            stripe_success_url="https://app.example.com/dashboard",
+            stripe_cancel_url="https://app.example.com/pricing",
+        )
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            secret_key="a-unique-production-secret-for-testing",
             cookie_secure=False,
             auto_create_tables=False,
             frontend_origin="https://app.example.com",
             stripe_success_url="https://app.example.com/dashboard",
             stripe_cancel_url="https://app.example.com/pricing",
         )
+
+
+def test_production_settings_accept_secure_neon_urls():
+    settings = Settings(
+        environment="production",
+        secret_key="a-unique-production-secret-for-testing",
+        database_url=(
+            "postgresql://app:password@ep-example-pooler.region.aws.neon.tech/app?sslmode=require"
+        ),
+        database_url_unpooled=(
+            "postgresql://app:password@ep-example.region.aws.neon.tech/app?sslmode=require"
+        ),
+        cookie_secure=True,
+        auto_create_tables=False,
+        frontend_origin="https://app.example.com",
+        stripe_success_url="https://app.example.com/dashboard",
+        stripe_cancel_url="https://app.example.com/pricing",
+    )
+    assert settings.database_url_unpooled is not None
 
 
 def test_mutations_require_the_configured_browser_origin():
@@ -90,6 +144,56 @@ def test_browser_mutations_without_an_origin_are_rejected():
     assert response.status_code == 403
 
 
+def test_http_errors_include_request_id_and_keep_detail_shape():
+    with TestClient(app) as client:
+        response = client.get(
+            "/api/v1/travel-plans/2147483647",
+            headers={"X-Request-ID": "test-request-123"},
+        )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Travel plan not found."
+    assert response.json()["request_id"] == "test-request-123"
+    assert response.headers["x-request-id"] == "test-request-123"
+
+
+def test_validation_errors_do_not_echo_submitted_values():
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": f"validation-{id(client)}@example.com",
+                "password": "short",
+                "full_name": "Validation User",
+            },
+        )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"]
+    assert all("input" not in item and "ctx" not in item for item in response.json()["detail"])
+    assert response.json()["request_id"] == response.headers["x-request-id"]
+
+
+def test_unhandled_errors_are_logged_and_return_a_generic_response(monkeypatch, caplog):
+    def raise_unexpected_error():
+        raise RuntimeError("internal database detail")
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, raise_unexpected_error)
+    with caplog.at_level(logging.ERROR, logger="app.api"):
+        with TestClient(app, raise_server_exceptions=False) as client:
+            response = client.get("/api/v1/auth/me")
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == "An unexpected error occurred."
+    assert "internal database detail" not in response.text
+    request_id = response.headers["x-request-id"]
+    assert response.json()["request_id"] == request_id
+    assert any(
+        record.getMessage() == "Unhandled API exception" and record.request_id == request_id
+        for record in caplog.records
+    )
+
+
 def test_session_cookie_honors_secure_setting(monkeypatch):
     monkeypatch.setattr(
         "app.routers.auth.get_settings",
@@ -108,6 +212,18 @@ def test_session_cookie_honors_secure_setting(monkeypatch):
     assert "httponly" in cookie
     assert "secure" in cookie
     assert "samesite=lax" in cookie
+
+
+def test_logout_clears_session_cookie():
+    with TestClient(app, headers={"Origin": "http://localhost:3000"}) as client:
+        create_account(client, "logout")
+        response = client.post("/api/v1/auth/logout")
+
+        assert response.status_code == 204
+        cookie = response.headers["set-cookie"].lower()
+        assert "travel_buddy_session=" in cookie
+        assert "max-age=0" in cookie
+        assert client.get("/api/v1/auth/me").status_code == 401
 
 
 def test_production_responses_include_hsts(monkeypatch):
@@ -264,6 +380,39 @@ def test_users_cannot_edit_other_travelers_plans_or_access_admin():
         )
         assert denied_update.status_code == 403
         assert client.get("/api/v1/admin/overview").status_code == 403
+
+
+def test_requester_can_see_accepted_trip_and_acceptance_notification():
+    headers = {"Origin": "http://localhost:3000"}
+    with TestClient(app, headers=headers) as host, TestClient(app, headers=headers) as guest:
+        create_account(host, "join-status-host")
+        plan = create_plan(host)
+        create_account(guest, "join-status-guest")
+
+        join_request = guest.post(
+            f"/api/v1/travel-plans/{plan.json()['id']}/join-requests",
+            json={"message": "I would love to join."},
+        )
+        assert join_request.status_code == 201
+
+        pending = guest.get("/api/v1/travel-plans/me/join-requests")
+        assert pending.status_code == 200
+        assert pending.json()[0]["status"] == "pending"
+
+        accepted = host.patch(
+            f"/api/v1/travel-plans/{plan.json()['id']}/join-requests/{join_request.json()['id']}",
+            json={"status": "accepted"},
+        )
+        assert accepted.status_code == 200
+
+        mine = guest.get("/api/v1/travel-plans/me/join-requests")
+        assert mine.status_code == 200
+        assert mine.json()[0]["status"] == "accepted"
+        assert mine.json()[0]["plan"]["destination"] == "Kyoto"
+
+        notifications = guest.get("/api/v1/notifications")
+        assert notifications.status_code == 200
+        assert "was accepted" in notifications.json()[0]["message"]
 
 
 def test_review_requires_completed_trip_and_can_be_added_by_accepted_guest():

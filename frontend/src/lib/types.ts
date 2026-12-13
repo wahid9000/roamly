@@ -64,6 +64,10 @@ export type JoinRequest = {
   created_at: string;
 };
 
+export type JoinRequestWithPlan = JoinRequest & {
+  plan: TravelPlan;
+};
+
 export type ActivityItem = {
   id: number;
   actor_id: number | null;

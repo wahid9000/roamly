@@ -12,6 +12,7 @@ export async function uploadImage(file: File): Promise<string> {
   if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
     throw new Error("Choose an image smaller than 10 MB.");
   }
+
   const config = await api<CloudinaryConfig>("/integrations/cloudinary/config");
   const form = new FormData();
   form.append("file", file);

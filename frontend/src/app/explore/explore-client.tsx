@@ -2,26 +2,16 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Compass, LoaderCircle, Search, SlidersHorizontal } from "lucide-react";
-import { api } from "@/lib/api";
 import type { TravelPlan, Traveler } from "@/lib/types";
+import { listTravelers } from "@/services/users/users.service";
+import { listTravelPlans } from "@/services/travel-plans/travel-plans.service";
 import { TravelerCard, PlanCard } from "@/components/cards";
 import { MapPreview } from "@/components/map-preview";
 
 async function loadExploreResults(filters: { destination?: string; interest?: string; travelType?: string; startsAfter?: string; endsBefore?: string }) {
-  const params = new URLSearchParams();
-  if (filters.destination) params.set("destination", filters.destination);
-  if (filters.interest) params.set("interest", filters.interest);
-  if (filters.travelType) params.set("travel_type", filters.travelType);
-  if (filters.startsAfter) params.set("starts_after", filters.startsAfter);
-  if (filters.endsBefore) params.set("ends_before", filters.endsBefore);
-  const peopleParams = new URLSearchParams({
-    ...(filters.interest ? { interest: filters.interest } : {}),
-    ...(filters.destination ? { location: filters.destination } : {}),
-  });
-  const query = params.toString();
   return Promise.all([
-    api<TravelPlan[]>(`/travel-plans${query ? `?${query}` : ""}`),
-    api<Traveler[]>(`/users${peopleParams.size ? `?${peopleParams.toString()}` : ""}`),
+    listTravelPlans(filters),
+    listTravelers({ interest: filters.interest, location: filters.destination }),
   ]);
 }
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AuthProvider } from "@/components/auth-provider";
 import { SiteFooter, SiteHeader } from "@/components/site-shell";
+import { ToastProvider } from "@/components/toast-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,11 +13,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className="min-h-screen antialiased">
-        <AuthProvider>
-          <SiteHeader />
-          {children}
-          <SiteFooter />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <SiteHeader />
+            {children}
+            <SiteFooter />
+          </AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );

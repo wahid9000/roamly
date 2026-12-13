@@ -1,5 +1,4 @@
 import hashlib
-import hmac
 import time
 from datetime import UTC, datetime
 
@@ -14,6 +13,11 @@ from app.models import JoinRequest, Notification, TravelPlan, TripPhoto, User
 from app.schemas import NotificationPublic, TripPhotoCreate, TripPhotoPublic
 
 router = APIRouter(tags=["community"])
+
+
+def _cloudinary_signature(params: dict[str, str], api_secret: str) -> str:
+    serialized = "&".join(f"{key}={value}" for key, value in sorted(params.items()))
+    return hashlib.sha1(f"{serialized}{api_secret}".encode()).hexdigest()
 
 
 @router.get("/notifications", response_model=list[NotificationPublic])
@@ -93,12 +97,10 @@ def cloudinary_config(user: User = Depends(get_current_user)):
     ):
         raise HTTPException(status_code=503, detail="Photo uploads are not configured yet.")
     timestamp = int(time.time())
-    params = f"folder=travel-buddy&timestamp={timestamp}"
-    signature = hmac.new(
-        settings.cloudinary_api_secret.encode(),
-        params.encode(),
-        hashlib.sha1,
-    ).hexdigest()
+    signature = _cloudinary_signature(
+        {"folder": "travel-buddy", "timestamp": str(timestamp)},
+        settings.cloudinary_api_secret,
+    )
     return {
         "cloud_name": settings.cloudinary_cloud_name,
         "api_key": settings.cloudinary_api_key,

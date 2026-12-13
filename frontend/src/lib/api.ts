@@ -1,4 +1,4 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api/v1";
 
 export class ApiError extends Error {
   status: number;
@@ -13,14 +13,17 @@ export class ApiError extends Error {
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let baseUrl: string;
   try {
-    const url = new URL(API_URL);
+    const url = new URL(API_URL, window.location.origin);
     if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
-      throw new ApiError("NEXT_PUBLIC_API_URL must use HTTPS in production.", 0);
+      throw new ApiError(
+        "NEXT_PUBLIC_API_URL must use HTTPS or a same-origin path in production.",
+        0,
+      );
     }
-    baseUrl = API_URL;
+    baseUrl = url.toString().replace(/\/$/, "");
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError("NEXT_PUBLIC_API_URL must be a valid absolute URL.", 0);
+    throw new ApiError("NEXT_PUBLIC_API_URL must be a valid URL or same-origin path.", 0);
   }
 
   let response: Response;

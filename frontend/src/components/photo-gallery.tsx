@@ -3,19 +3,22 @@
 import { ChangeEvent, useEffect, useState } from "react";
 import { ImagePlus, LoaderCircle } from "lucide-react";
 import Image from "next/image";
-import { api, ApiError } from "@/lib/api";
-import { uploadImage } from "@/lib/cloudinary";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
+import { useToast } from "@/components/toast-provider";
+import { addTripPhoto, getTripPhotos } from "@/services/community/community.service";
+import { uploadImage } from "@/services/media/media.service";
 import type { TripPhoto } from "@/lib/types";
 
 export function PhotoGallery({ planId }: { planId: number }) {
   const { user } = useAuth();
+  const toast = useToast();
   const [photos, setPhotos] = useState<TripPhoto[]>([]);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
-    api<TripPhoto[]>(`/trip-photos?plan_id=${planId}`)
+    getTripPhotos(planId)
       .then(setPhotos)
       .catch((reason) => setError(reason instanceof Error ? reason.message : "Trip photos could not be loaded."));
   }, [planId]);
@@ -24,20 +27,22 @@ export function PhotoGallery({ planId }: { planId: number }) {
     const file = event.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
-      setError("Choose an image smaller than 10 MB.");
+      const message = "Choose an image smaller than 10 MB.";
+      setError(message);
+      toast(message, "error");
       return;
     }
     setUploading(true);
     setError("");
     try {
       const imageUrl = await uploadImage(file);
-      const photo = await api<TripPhoto>("/trip-photos", {
-        method: "POST",
-        body: JSON.stringify({ plan_id: planId, image_url: imageUrl }),
-      });
+      const photo = await addTripPhoto(planId, imageUrl);
       setPhotos((current) => [photo, ...current]);
+      toast("Trip photo uploaded.");
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : "The photo could not be uploaded.");
+      const message = reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : "The photo could not be uploaded.";
+      setError(message);
+      toast(message, "error");
     } finally {
       setUploading(false);
       event.target.value = "";

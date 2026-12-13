@@ -3,14 +3,18 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Menu, PlaneTakeoff, X } from "lucide-react";
+import { LoaderCircle, Menu, PlaneTakeoff, X } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { useToast } from "@/components/toast-provider";
+import { ApiError } from "@/lib/api";
 
 export function SiteHeader() {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
+  const toast = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const links = user?.role === "admin"
     ? [
@@ -21,9 +25,18 @@ export function SiteHeader() {
     : [{ href: "/explore", label: "Explore travelers" }, ...(user ? [{ href: "/travel-plans", label: "My trips" }] : [])];
 
   const handleLogout = async () => {
-    await logout();
-    setMenuOpen(false);
-    router.push("/");
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      toast("You’ve been logged out.");
+      setMenuOpen(false);
+      router.push("/");
+    } catch (reason) {
+      toast(reason instanceof ApiError ? reason.message : "Log out failed. Please try again.", "error");
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   return (
@@ -52,7 +65,7 @@ export function SiteHeader() {
                 <Avatar name={user.full_name} src={user.avatar_url} size="sm" />
                 <span className="max-w-28 truncate">{user.full_name.split(" ")[0]}</span>
               </Link>
-              <button onClick={handleLogout} className="text-sm font-semibold text-[#6a746e] hover:text-[#173c2e]">Log out</button>
+              <button onClick={() => void handleLogout()} disabled={loggingOut} className="flex items-center gap-2 text-sm font-semibold text-[#6a746e] hover:text-[#173c2e] disabled:opacity-60">{loggingOut && <LoaderCircle size={14} className="animate-spin" />}{loggingOut ? "Logging out..." : "Log out"}</button>
             </>
           ) : (
             <>
@@ -73,7 +86,7 @@ export function SiteHeader() {
           {user ? <>
             <Link href="/dashboard" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-semibold text-[#43534a] hover:bg-[#eef1eb]">Dashboard</Link>
             <Link href={`/profile/${user.id}`} onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-semibold text-[#43534a] hover:bg-[#eef1eb]">My profile</Link>
-            <button onClick={handleLogout} className="rounded-xl px-3 py-3 text-left text-sm font-semibold text-[#9b4d3c] hover:bg-[#f5e9e5]">Log out</button>
+            <button onClick={() => void handleLogout()} disabled={loggingOut} className="flex items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-semibold text-[#9b4d3c] hover:bg-[#f5e9e5] disabled:opacity-60">{loggingOut && <LoaderCircle size={15} className="animate-spin" />}{loggingOut ? "Logging out..." : "Log out"}</button>
           </> : <>
             <Link href="/login" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-semibold text-[#43534a] hover:bg-[#eef1eb]">Log in</Link>
             <Link href="/register" onClick={() => setMenuOpen(false)} className="mt-2 rounded-full bg-[#17684d] px-5 py-3 text-center text-sm font-bold text-white">Create your account</Link>

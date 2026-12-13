@@ -4,42 +4,98 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, BadgeCheck, CalendarDays, Check, LoaderCircle, MapPin, Pencil, Send, Users } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { Avatar } from "@/components/site-shell";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { ReviewForm } from "@/components/review-form";
+import { useToast } from "@/components/toast-provider";
 import { useAuth } from "@/components/auth-provider";
-import type { TravelPlan } from "@/lib/types";
+import type { JoinRequest, TravelPlan } from "@/lib/types";
+import {
+  createJoinRequest,
+  getMyJoinRequests,
+  getTravelPlan,
+} from "@/services/travel-plans/travel-plans.service";
 
 export function TravelPlanDetailsClient({ id }: { id: string }) {
   const { user } = useAuth();
+  const toast = useToast();
   const router = useRouter();
   const [plan, setPlan] = useState<TravelPlan | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [myJoinRequest, setMyJoinRequest] = useState<JoinRequest | null>(null);
+  const [loadedKey, setLoadedKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const currentLoadKey = `${id}:${user?.id ?? "guest"}`;
+  const loading = loadedKey !== currentLoadKey;
 
   useEffect(() => {
-    api<TravelPlan>(`/travel-plans/${id}`).then(setPlan).catch((reason) => setError(reason.message)).finally(() => setLoading(false));
-  }, [id]);
+    let active = true;
+    const loadKey = `${id}:${user?.id ?? "guest"}`;
+    async function loadPlanAndRequest() {
+      const currentPlan = await getTravelPlan(id);
+      if (!active) return;
+      setPlan(currentPlan);
+      setMyJoinRequest(null);
+      if (user && currentPlan.owner_id !== user.id) {
+        const requests = await getMyJoinRequests();
+        if (active) {
+          setMyJoinRequest(requests.find((request) => request.plan_id === currentPlan.id) ?? null);
+        }
+      }
+      if (active) setError("");
+    }
+    void loadPlanAndRequest()
+      .catch((reason) => { if (active) setError(reason.message); })
+      .finally(() => { if (active) setLoadedKey(loadKey); });
+    return () => { active = false; };
+  }, [id, user]);
+
+  const userId = user?.id;
+  const planId = plan?.id;
+  const planOwnerId = plan?.owner_id;
+  useEffect(() => {
+    if (!userId || !planId || planOwnerId === userId) return;
+    let active = true;
+    const refreshRequest = async () => {
+      try {
+        const requests = await getMyJoinRequests();
+        if (active) {
+          setMyJoinRequest(requests.find((request) => request.plan_id === planId) ?? null);
+        }
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : "Request status could not be refreshed.");
+      }
+    };
+    const interval = window.setInterval(() => void refreshRequest(), 30_000);
+    window.addEventListener("focus", refreshRequest);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshRequest);
+    };
+  }, [userId, planId, planOwnerId]);
 
   async function requestJoin() {
     setBusy(true);
     setError("");
     try {
-      await api(`/travel-plans/${id}/join-requests`, { method: "POST", body: JSON.stringify({ message }) });
+      const request = await createJoinRequest(Number(id), message);
+      setMyJoinRequest(request);
       setMessage("");
-      setError("Your request has been sent to the host.");
+      toast("Your request was sent to the host.");
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : "Your request could not be sent.");
+      const message = reason instanceof ApiError ? reason.message : "Your request could not be sent.";
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
   }
 
   if (loading) return <main className="mx-auto min-h-[65vh] max-w-[1000px] px-5 py-14"><div className="h-72 animate-pulse rounded-[28px] bg-white" /></main>;
-  if (!plan) return <main className="mx-auto min-h-[65vh] max-w-[1000px] px-5 py-16"><p role="alert" className="rounded-xl bg-[#fff4f1] p-4 text-sm text-[#9b4235]">{error || "Travel plan not found."}</p><Link href="/explore" className="mt-5 inline-flex text-sm font-bold text-[#17684d]">Explore more trips</Link></main>;
+  if (!plan || plan.id !== Number(id)) return <main className="mx-auto min-h-[65vh] max-w-[1000px] px-5 py-16"><p role="alert" className="rounded-xl bg-[#fff4f1] p-4 text-sm text-[#9b4235]">{error || "Travel plan not found."}</p><Link href="/explore" className="mt-5 inline-flex text-sm font-bold text-[#17684d]">Explore more trips</Link></main>;
   const isOwner = user?.id === plan.owner_id;
   const dates = `${new Intl.DateTimeFormat("en", { month: "long", day: "numeric", year: "numeric" }).format(new Date(`${plan.starts_on}T12:00:00`))} – ${new Intl.DateTimeFormat("en", { month: "long", day: "numeric", year: "numeric" }).format(new Date(`${plan.ends_on}T12:00:00`))}`;
 
@@ -67,8 +123,11 @@ export function TravelPlanDetailsClient({ id }: { id: string }) {
         </section>
         <section className="rounded-[24px] border border-[#e8e9e2] bg-white p-5">
           {isOwner ? <><div className="flex items-center gap-2 text-sm font-bold text-[#2e4735]"><Check size={17} /> You’re hosting this trip</div><Link href={`/travel-plans/${plan.id}/edit`} className="mt-4 flex h-11 items-center justify-center gap-2 rounded-full bg-[#edf4ee] text-sm font-bold text-[#416b4f] hover:bg-[#e2eee4]"><Pencil size={14} /> Edit trip details</Link></>
-            : plan.status === "upcoming" ? <>{error && <p role="status" className={`mb-3 rounded-lg px-3 py-2 text-xs ${error.includes("sent") ? "bg-[#edf5ef] text-[#416b4f]" : "bg-[#fff4f1] text-[#9b4235]"}`}>{error}</p>}
-              {user ? <><textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} maxLength={1000} placeholder="Introduce yourself to the host (optional)" className="w-full resize-none rounded-xl border border-[#e0e5df] p-3 text-xs leading-5 outline-none focus:border-[#61a385]" /><button disabled={busy} onClick={() => void requestJoin()} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#17684d] text-sm font-bold text-white hover:bg-[#12553d] disabled:opacity-60">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={15} />} Request to join</button></>
+            : plan.status === "upcoming" ? <>{error && <p role="alert" className="mb-3 rounded-lg bg-[#fff4f1] px-3 py-2 text-xs text-[#9b4235]">{error}</p>}
+              {user && myJoinRequest?.status === "accepted" ? <p role="status" className="rounded-xl bg-[#edf5ef] px-4 py-3 text-sm font-semibold text-[#416b4f]">You’re going! The host accepted your request.</p>
+                : user && myJoinRequest?.status === "pending" ? <p role="status" className="rounded-xl bg-[#fbf4e9] px-4 py-3 text-sm font-semibold text-[#8b6736]">Request sent. Waiting for the host to respond.</p>
+                  : user && myJoinRequest?.status === "declined" ? <p role="status" className="rounded-xl bg-[#fff1ee] px-4 py-3 text-sm font-semibold text-[#9b4d3c]">The host declined this request.</p>
+                    : user ? <><textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} maxLength={1000} placeholder="Introduce yourself to the host (optional)" className="w-full resize-none rounded-xl border border-[#e0e5df] p-3 text-xs leading-5 outline-none focus:border-[#61a385]" /><button disabled={busy} onClick={() => void requestJoin()} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#17684d] text-sm font-bold text-white hover:bg-[#12553d] disabled:opacity-60">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={15} />} Request to join</button></>
                 : <button onClick={() => router.push("/login")} className="h-11 w-full rounded-full bg-[#17684d] text-sm font-bold text-white hover:bg-[#12553d]">Log in to request to join</button>}</>
               : <p className="text-sm text-[#758078]">This trip is {plan.status}.</p>}
           <p className="mt-3 text-center text-[11px] leading-5 text-[#929b94]"><Users size={12} className="mr-1 inline" />Your request goes to the host. Share contact details only when you feel comfortable.</p>

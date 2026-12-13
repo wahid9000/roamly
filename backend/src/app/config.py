@@ -1,5 +1,5 @@
 from functools import lru_cache
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     secret_key: str = "local-development-secret-change-before-deployment"
     database_url: str = "sqlite:///./travel_buddy.db"
+    database_url_unpooled: str | None = None
     frontend_origin: str = "http://localhost:3000"
     cookie_secure: bool = False
     auto_create_tables: bool = True
@@ -47,6 +48,23 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "AUTO_CREATE_TABLES must be false in production; run Alembic migrations."
                 )
+            database = urlsplit(self.database_url)
+            if database.scheme not in {"postgres", "postgresql", "postgresql+psycopg"}:
+                raise ValueError("DATABASE_URL must use PostgreSQL in production.")
+            sslmode = parse_qs(database.query).get("sslmode", [""])[0]
+            if sslmode not in {"require", "verify-ca", "verify-full"}:
+                raise ValueError("DATABASE_URL must require TLS with sslmode=require or stronger.")
+            if self.database_url_unpooled:
+                migration_database = urlsplit(self.database_url_unpooled)
+                migration_sslmode = parse_qs(migration_database.query).get("sslmode", [""])[0]
+                if migration_database.scheme not in {
+                    "postgres",
+                    "postgresql",
+                    "postgresql+psycopg",
+                } or migration_sslmode not in {"require", "verify-ca", "verify-full"}:
+                    raise ValueError(
+                        "DATABASE_URL_UNPOOLED must use PostgreSQL with TLS for migrations."
+                    )
             urls = {
                 "FRONTEND_ORIGIN": self.frontend_origin,
                 "STRIPE_SUCCESS_URL": self.stripe_success_url,
@@ -56,6 +74,13 @@ class Settings(BaseSettings):
                 if urlsplit(value).scheme != "https" or not urlsplit(value).netloc:
                     raise ValueError(f"{name} must use HTTPS in production.")
         return self
+
+
+def sqlalchemy_database_url(database_url: str) -> str:
+    for scheme in ("postgres://", "postgresql://"):
+        if database_url.startswith(scheme):
+            return "postgresql+psycopg://" + database_url[len(scheme) :]
+    return database_url
 
 
 @lru_cache

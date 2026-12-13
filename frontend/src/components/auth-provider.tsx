@@ -1,7 +1,12 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
+import {
+  getCurrentUser,
+  login as loginRequest,
+  logout as logoutRequest,
+  register as registerRequest,
+} from "@/services/auth/auth.service";
 import type { CurrentUser } from "@/lib/types";
 
 type AuthContextValue = {
@@ -21,7 +26,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      setUser(await api<CurrentUser>("/auth/me"));
+      setUser(await getCurrentUser());
     } catch {
       setUser(null);
     } finally {
@@ -31,7 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    api<CurrentUser>("/auth/me")
+    getCurrentUser()
       .then((currentUser) => { if (active) setUser(currentUser); })
       .catch(() => { if (active) setUser(null); })
       .finally(() => { if (active) setLoading(false); });
@@ -39,21 +44,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (email: string, password: string) => {
-    setUser(await api<CurrentUser>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    }));
+    setUser(await loginRequest(email, password));
   };
 
   const register = async (full_name: string, email: string, password: string) => {
-    setUser(await api<CurrentUser>("/auth/register", {
-      method: "POST",
-      body: JSON.stringify({ full_name, email, password }),
-    }));
+    setUser(await registerRequest(full_name, email, password));
   };
 
   const logout = async () => {
-    await api<void>("/auth/logout", { method: "POST" });
+    await logoutRequest();
     setUser(null);
   };
 

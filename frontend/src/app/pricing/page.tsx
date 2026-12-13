@@ -4,10 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, Check, Crown, LoaderCircle, Sparkles } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
-import { api, ApiError } from "@/lib/api";
+import { useToast } from "@/components/toast-provider";
+import { ApiError } from "@/lib/api";
+import { createCheckout } from "@/services/billing/billing.service";
 
 export default function PricingPage() {
   const { user } = useAuth();
+  const toast = useToast();
   const router = useRouter();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -17,15 +20,12 @@ export default function PricingPage() {
     setBusy(interval);
     setError("");
     try {
-      const result = await api<{ checkout_url: string }>(interval === "verified-badge"
-        ? "/billing/verified-badge"
-        : "/billing/checkout", {
-        method: "POST",
-        body: JSON.stringify(interval === "verified-badge" ? {} : { interval }),
-      });
+      const result = await createCheckout(interval);
       window.location.assign(result.checkout_url);
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : "Checkout could not be started.");
+      const message = reason instanceof ApiError ? reason.message : "Checkout could not be started.";
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy("");
     }
