@@ -1,0 +1,50 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ApiError, api } from "@/lib/api";
+import type { TravelPlan } from "@/lib/types";
+import { useAuth } from "@/components/auth-provider";
+
+export function ReviewForm({ plan }: { plan: TravelPlan }) {
+  const { user } = useAuth();
+  const router = useRouter();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!user || plan.status !== "completed" || user.id === plan.owner_id) return null;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const data = new FormData(event.currentTarget);
+    try {
+      await api("/reviews", {
+        method: "POST",
+        body: JSON.stringify({
+          reviewee_id: plan.owner_id,
+          plan_id: plan.id,
+          rating: Number(data.get("rating")),
+          comment: data.get("comment"),
+        }),
+      });
+      router.refresh();
+      event.currentTarget.reset();
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : "Your review could not be submitted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <form onSubmit={submit} className="rounded-[24px] border border-[#e8e9e2] bg-white p-5 sm:p-6">
+    <h2 className="text-lg font-bold text-[#2b4033]">How was the trip?</h2>
+    <p className="mt-1 text-xs text-[#849087]">Leave a review for {plan.owner.full_name} after your shared adventure.</p>
+    {error && <p role="alert" className="mt-4 rounded-lg bg-[#fff4f1] px-3 py-2 text-xs text-[#9b4235]">{error}</p>}
+    <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+      <select name="rating" defaultValue="5" aria-label="Rating" className="h-11 rounded-xl border border-[#e0e5df] bg-white px-3 text-sm outline-none focus:border-[#61a385]"><option value="5">5 — Wonderful</option><option value="4">4 — Great</option><option value="3">3 — Good</option><option value="2">2 — Fair</option><option value="1">1 — Poor</option></select>
+      <input name="comment" required minLength={10} maxLength={3000} placeholder="Share what made the trip memorable..." className="h-11 min-w-0 flex-1 rounded-xl border border-[#e0e5df] px-4 text-sm outline-none focus:border-[#61a385]" />
+      <button disabled={busy} className="h-11 rounded-full bg-[#17684d] px-5 text-sm font-bold text-white disabled:opacity-60">{busy ? "Sending..." : "Leave review"}</button>
+    </div>
+  </form>;
+}
